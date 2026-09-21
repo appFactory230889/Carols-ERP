@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Asistente de Corte · Carols50</title>
+<link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+<header class="topbar">
+  <a class="back" href="produccion.html">← Producción</a>
+  <div class="brand">Asistente de Corte</div>
+  <img class="topbar-logo" src="https://firebasestorage.googleapis.com/v0/b/distribuidora-carols.firebasestorage.app/o/logo%2Fblack.JPG?alt=media&token=a3f3dc44-4ea4-4c9d-bb01-bcd5e7c2a281" alt="Carol's" />
+</header>
+<main>
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="carols">Carol´s</button>
+    <button class="tab-btn" data-tab="vendedoras">Vendedoras</button>
+  </div>
+
+  <div class="tab-panel active" id="panel-carols">
+    <div id="lista-carols"><div class="loader">Cargando pedidos…</div></div>
+  </div>
+  <div class="tab-panel" id="panel-vendedoras">
+    <div id="lista-vendedoras"><div class="loader">Cargando pedidos…</div></div>
+  </div>
+</main>
+<script type="module" src="js/asistente-corte.js"></script>
+</body>
+</html>

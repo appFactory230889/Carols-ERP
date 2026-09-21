@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Corte de pedido · Carols50</title>
+<link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+<header class="topbar">
+  <a class="back" href="asistente-corte.html">← Asistente de Corte</a>
+  <div class="brand" id="nombre-cliente">Cargando…</div>
+  <img class="topbar-logo" src="https://firebasestorage.googleapis.com/v0/b/distribuidora-carols.firebasestorage.app/o/logo%2Fblack.JPG?alt=media&token=a3f3dc44-4ea4-4c9d-bb01-bcd5e7c2a281" alt="Carol's" />
+</header>
+<main>
+  <div class="info-card">
+    <p class="muted" id="fecha-entrega" style="margin-top:0;"></p>
+    <div class="stat-grid">
+      <div class="stat-box"><div class="label">Avance de corte</div><div class="value" id="v-avance-corte">0/0 piezas</div></div>
+      <div class="stat-box"><div class="label">Porcentaje</div><div class="value" id="v-porcentaje-corte">0%</div></div>
+    </div>
+  </div>
+
+  <div class="section-title">Piezas del pedido</div>
+  <div id="lista-piezas"><div class="loader">Cargando piezas…</div></div>
+</main>
+
+<div class="modal-overlay" id="modal-cortar" hidden>
+  <div class="modal">
+    <h2>Cortar prenda</h2>
+    <p id="mc-especificaciones" class="muted"></p>
+    <p id="mc-talla"></p>
+    <p id="mc-color"></p>
+    <p id="mc-tela"></p>
+    <div id="mc-error" class="error-text"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" id="btn-cancelar-corte">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="btn-confirmar-corte">Confirmar corte</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="js/corte-detalle.js"></script>
+</body>
+</html>
