@@ -6,6 +6,14 @@ import { escapeHtml, qsGet, snapshotToEntries, toast } from "./utils.js";
 // (cortarPrendaFragment.actualizarPedidoDespuesDelCorte).
 const COSTO_POR_YARDA = 1.92;
 
+// La app Android guarda "cantidad" (INVENTARIO GLOBAL) y "costos" (PEDIDOS/mis pedidos) siempre
+// como texto (String), y falla (crash) si encuentra un número ahí — ver cortarPrendaFragment.java,
+// formatearDecimal(). Hay que escribir con el mismo formato para no romper la app Android.
+function formatearDecimal(valor) {
+  if (Number.isInteger(valor)) return String(valor);
+  return valor.toFixed(2);
+}
+
 const codigoCliente = qsGet("codigoCliente");
 const codigoPedido = qsGet("codigoPedido");
 const nombreCliente = qsGet("nombreDeCliente");
@@ -134,7 +142,7 @@ btnConfirmar.addEventListener("click", async () => {
       const r = await runTransaction(dbRef(db, `INVENTARIO GLOBAL/${tela.tipoTela}/${tela.codColor}`), (actual) => {
         const cantidadActual = Number((actual && actual.cantidad) || 0);
         return {
-          cantidad: cantidadActual - tela.yardas,
+          cantidad: formatearDecimal(cantidadActual - tela.yardas),
           codColor: (actual && actual.codColor) || tela.codColor,
           color: (actual && actual.color) || tela.color,
           imagen: (actual && actual.imagen) || tela.imagen,
@@ -148,7 +156,7 @@ btnConfirmar.addEventListener("click", async () => {
     const costoPrenda = totalYardas * COSTO_POR_YARDA;
     const rCosto = await runTransaction(
       dbRef(db, `PEDIDOS/${codigoCliente}/mis pedidos/${codigoPedido}/costos`),
-      (actual) => (Number(actual) || 0) + costoPrenda
+      (actual) => formatearDecimal((Number(actual) || 0) + costoPrenda)
     );
     if (!rCosto.committed) throw new Error("No se pudo actualizar el costo del pedido");
 
