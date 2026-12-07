@@ -2,6 +2,9 @@ import { db, storage } from "./firebase-config.js";
 import { ref as dbRef, onValue, get, update, set } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-database.js";
 import { ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-storage.js";
 import { escapeHtml, money, formatPrecio, qsGet, qsBuild, snapshotToEntries, snapshotToArray, toast, confirmar } from "./utils.js";
+import { abrirDialogo, parrafo } from "./dialogos.js";
+import { elegirMedioDeEnvio, pedirDatosDePieza } from "./asistente-envio.js";
+import { esMedioValido, costoEnvio, descripcionDeCosto, aNumero, redondear, montoTexto, fechaMasProxima } from "./envio.js";
 
 // Tipos de tela para los que existe un selector visual de colores (COLORES/{tipoDeTela}).
 // Para cualquier otro tipo de tela se usa un campo de texto libre para el color.
@@ -53,18 +56,43 @@ function guardarEstado() {
   localStorage.setItem(LS_KEY, JSON.stringify(estado));
 }
 
-let estado = cargarEstado() || { codigoPedido: null };
-let codigoPedido;
-if (modoContinuar) {
-  codigoPedido = codigoPedidoExistente;
-  document.getElementById("link-volver").href =
+async function leerResumen(codigo) {
+  return (await get(dbRef(db, `PEDIDOS/${codigoCliente}/mis pedidos/${codigo}`))).val();
+}
+
+function urlDetalle(fechaDeEntrega) {
+  return (
     "pedido-detalle.html?" +
     qsBuild({
       codigoCliente, codigoPedido, codVendedora, nombreDeCliente: nombreCliente,
-      fechaDeEntrega: fechaDeEntregaExistente, nombreVendedora, panel: "1",
-    });
+      fechaDeEntrega, nombreVendedora, panel: "1",
+    })
+  );
+}
+
+let estado = cargarEstado() || { codigoPedido: null };
+let codigoPedido;
+let resumenInicial = null;
+try {
+  if (modoContinuar) {
+    resumenInicial = await leerResumen(codigoPedidoExistente);
+  } else if (estado.codigoPedido) {
+    resumenInicial = await leerResumen(estado.codigoPedido);
+    // Si ese pedido ya se cerró (aquí o en la app), no se le agregan piezas: se empieza uno nuevo.
+    if (resumenInicial?.estatus === "cerrado") {
+      estado.codigoPedido = null;
+      resumenInicial = null;
+    }
+  }
+} catch (e) {
+  document.querySelector("main").innerHTML = '<div class="empty-state">No se pudo leer el pedido. Revisa la conexión y recarga la página.</div>';
+  throw e;
+}
+
+if (modoContinuar) {
+  codigoPedido = codigoPedidoExistente;
+  document.getElementById("link-volver").href = urlDetalle(fechaDeEntregaExistente);
   document.getElementById("codigo-pedido-info").textContent = `Agregando piezas al pedido: ${codigoPedido}`;
-  document.querySelector(".info-card .card-actions").hidden = true;
 } else {
   if (!estado.codigoPedido) {
     const ahora = new Date();
@@ -101,15 +129,11 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
 
 /* ---------- Fecha de recepción ---------- */
 const inputFecha = document.getElementById("f-fecha");
-if (modoContinuar) {
-  // Se mantiene la misma fecha de entrega ya acordada con la clienta para este pedido.
-  get(dbRef(db, `${RUTA_RESUMEN}/fechaDeRecepcion`)).then((snap) => {
-    const [d, m, y] = String(snap.val() || "").split("/").map(Number);
-    if (d && m && y) inputFecha.value = `${y}-${pad(m)}-${pad(d)}`;
-    else inputFecha.valueAsDate = new Date();
-  });
-} else {
-  inputFecha.valueAsDate = new Date();
+// Al continuar un pedido se mantiene la fecha de entrega ya acordada.
+{
+  const [d, m, y] = String(resumenInicial?.fechaDeRecepcion || "").split("/").map(Number);
+  const hoy = new Date();
+  inputFecha.value = d && m && y ? `${y}-${pad(m)}-${pad(d)}` : `${hoy.getFullYear()}-${pad(hoy.getMonth() + 1)}-${pad(hoy.getDate())}`;
 }
 
 function fechaDDMMYYYY() {
@@ -238,6 +262,65 @@ function cargarColores(tipoDeTela) {
   });
 }
 
+/* ---------- Tipo de pedido y medio de envío ---------- */
+let esIndividual = resumenInicial?.tipoPedido === "individual";
+let medioDeEnvio = esMedioValido(resumenInicial?.medioDeEnvio) ? resumenInicial.medioDeEnvio : "";
+// Un pedido ya cerrado al que se le agregan piezas sigue cerrado.
+const pedidoAbierto = !modoContinuar || resumenInicial?.estatus === "abierto";
+let datosEnvio = null; // datos de la pieza individual que se está ingresando
+let piezasActuales = [];
+
+const infoEnvio = document.getElementById("info-envio");
+const resumenPieza = document.getElementById("resumen-pieza");
+
+function siguienteNumero() {
+  return piezasActuales.reduce((m, [k]) => Math.max(m, Number(k) || 0), 0) + 1;
+}
+
+function pintarEnvio() {
+  infoEnvio.hidden = !esIndividual && !medioDeEnvio;
+  infoEnvio.textContent = esIndividual ? "Piezas individuales: cada una se envía con sus propios datos." : `Envío: ${medioDeEnvio}`;
+  document.getElementById("campo-fecha").hidden = esIndividual;
+  document.getElementById("campo-precio").hidden = esIndividual;
+  resumenPieza.hidden = !esIndividual;
+  if (!esIndividual) return;
+  const n = siguienteNumero();
+  resumenPieza.textContent = datosEnvio
+    ? `Pieza ${n}\nEnvío: ${datosEnvio.medio} (${descripcionDeCosto(datosEnvio.medio, 1)})` +
+      `\nClienta: ${datosEnvio.nombre} · ${datosEnvio.telefono}\nDirección: ${datosEnvio.direccion}` +
+      `\nMonto a cobrar: $${datosEnvio.monto} (sin envío)\nRecibe el: ${datosEnvio.fecha}\n(toque para cambiar estos datos)`
+    : `Pieza ${n}\nToque aquí para ingresar el envío, los datos de la clienta, el monto y la fecha.`;
+}
+
+async function asistentePieza() {
+  const datos = await pedirDatosDePieza(siguienteNumero(), datosEnvio);
+  if (datos) datosEnvio = datos;
+  pintarEnvio();
+}
+resumenPieza.addEventListener("click", asistentePieza);
+
+function volverSinCrear() {
+  window.location.href = document.getElementById("link-volver").href;
+}
+
+async function empezarPedidoNormal() {
+  const medio = await elegirMedioDeEnvio();
+  if (!medio) return volverSinCrear();
+  medioDeEnvio = medio;
+  pintarEnvio();
+}
+
+function menuNuevoPedido() {
+  abrirDialogo({
+    titulo: "Crear pedido",
+    botones: [
+      { texto: "Cancelar", accion: volverSinCrear },
+      { texto: "Ingresar piezas individuales", accion: () => { esIndividual = true; pintarEnvio(); asistentePieza(); } },
+      { texto: "Ingresar un pedido", clase: "btn-primary", accion: () => { empezarPedidoNormal(); } },
+    ],
+  });
+}
+
 /* ---------- Guardar y continuar (agregar una pieza) ---------- */
 function marcarError(el, mostrar) {
   const errorText = el.parentElement.querySelector(".error-text");
@@ -252,10 +335,16 @@ document.getElementById("btn-guardar-prenda").addEventListener("click", async ()
   const colorTexto = document.getElementById("f-color-texto").value.trim();
   const usaSwatches = TELAS_CON_COLOR.includes(tipoDeTela);
   const color = usaSwatches ? (colorSeleccionado ? colorSeleccionado.color : "") : colorTexto;
-  const precio = fPrecio.value.trim() || "0";
+  if (esIndividual && !datosEnvio) {
+    toast("Primero ingrese los datos de la pieza.", "error");
+    asistentePieza();
+    return;
+  }
+  // En piezas individuales el precio es el monto que se cobra a quien la recibe (sin envío).
+  const precio = esIndividual ? datosEnvio.monto : fPrecio.value.trim() || "0";
 
   let valido = true;
-  if (!inputFecha.value) { marcarError(inputFecha, true); valido = false; } else marcarError(inputFecha, false);
+  if (!esIndividual && !inputFecha.value) { marcarError(inputFecha, true); valido = false; } else marcarError(inputFecha, false);
   marcarError(document.getElementById("f-especificaciones"), !especificaciones); if (!especificaciones) valido = false;
   marcarError(fTalla, !talla); if (!talla) valido = false;
   marcarError(fTela, !tipoDeTela); if (!tipoDeTela) valido = false;
@@ -295,7 +384,7 @@ document.getElementById("btn-guardar-prenda").addEventListener("click", async ()
 
     const nodoIDstr = await siguienteNodoID();
 
-    const fecha = fechaDDMMYYYY();
+    const fecha = esIndividual ? datosEnvio.fecha : fechaDDMMYYYY();
 
     const datosPieza = {
       foto: fotoUrl,
@@ -309,17 +398,27 @@ document.getElementById("btn-guardar-prenda").addEventListener("click", async ()
       codigoDeCliente: codigoCliente,
       nombreCliente,
       precio,
-      precio1: datosCatalogo ? datosCatalogo.precio1 : precio,
-      precio2: datosCatalogo ? datosCatalogo.precio2 : precio,
+      // La app Android lee estos campos como texto.
+      precio1: String(datosCatalogo ? datosCatalogo.precio1 : esIndividual ? "0" : precio),
+      precio2: String(datosCatalogo ? datosCatalogo.precio2 : esIndividual ? "0" : precio),
       estatus: "cerrado",
       nodoID: nodoIDstr,
       codigoDePedido: codigoPedido,
     };
+    if (esIndividual) {
+      Object.assign(datosPieza, {
+        medioDeEnvio: datosEnvio.medio,
+        costoEnvio: costoEnvio(datosEnvio.medio, 1).toFixed(2),
+        montoACobrar: datosEnvio.monto,
+        destinatarioNombre: datosEnvio.nombre,
+        destinatarioTelefono: datosEnvio.telefono,
+        destinatarioDireccion: datosEnvio.direccion,
+      });
+    }
 
     await set(dbRef(db, `${RUTA_PIEZAS}/${nodoIDstr}`), datosPieza);
-    await recalcularMonto();
-    // En modo "agregar a pedido existente" no se toca el estatus (ya está "cerrado" y debe
-    // seguir así) ni la fecha de recepción original — solo se refleja el nuevo último nodo.
+    // En modo "agregar a pedido existente" no se toca el estatus ni la fecha de recepción
+    // original — salvo en piezas individuales, donde la fecha del pedido es la más próxima.
     const datosResumen = modoContinuar
       ? { ultimoNodo: nodoIDstr }
       : {
@@ -330,11 +429,21 @@ document.getElementById("btn-guardar-prenda").addEventListener("click", async ()
           estatus: "abierto",
           ultimoNodo: nodoIDstr,
         };
+    const piezasGuardadas = snapshotToArray(await get(dbRef(db, RUTA_PIEZAS)));
+    datosResumen.monto = sumaDePrecios(piezasGuardadas);
+    if (esIndividual) {
+      datosResumen.tipoPedido = "individual";
+      datosResumen.fechaDeRecepcion = fechaMasProxima(piezasGuardadas.map((p) => p.fechaDeRecepcion)) || fecha;
+    } else if (medioDeEnvio) {
+      datosResumen.medioDeEnvio = medioDeEnvio;
+    }
     await update(dbRef(db, RUTA_RESUMEN), datosResumen);
 
     toast(`Prenda #${nodoIDstr} agregada.`, "success");
 
     // Reset de los campos propios de la prenda (se conserva la fecha de recepción del pedido).
+    datosEnvio = null;
+    elegirMetodo("foto");
     document.getElementById("f-especificaciones").value = "";
     fTalla.value = "";
     fTela.value = "";
@@ -349,6 +458,8 @@ document.getElementById("btn-guardar-prenda").addEventListener("click", async ()
     grupoColorSwatches.hidden = true;
     grupoColorTexto.hidden = true;
     listaColores.innerHTML = "";
+    pintarEnvio();
+    if (esIndividual) preguntarSiHayOtraPieza();
   } catch (e) {
     toast("Error al guardar la prenda: " + e.message, "error");
   } finally {
@@ -358,12 +469,13 @@ document.getElementById("btn-guardar-prenda").addEventListener("click", async ()
 });
 
 /* ---------- Lista de piezas del pedido (tab "Detalle del Pedido") + monto ---------- */
+function sumaDePrecios(piezas) {
+  return String(redondear(piezas.reduce((acc, p) => acc + (Number(p.precio) || 0), 0)));
+}
+
 async function recalcularMonto() {
   const snap = await get(dbRef(db, RUTA_PIEZAS));
-  const piezas = snapshotToArray(snap);
-  const monto = piezas.reduce((acc, p) => acc + (Number(p.precio) || 0), 0);
-  await update(dbRef(db, RUTA_RESUMEN), { monto: String(monto) });
-  return monto;
+  await update(dbRef(db, RUTA_RESUMEN), { monto: sumaDePrecios(snapshotToArray(snap)) });
 }
 
 const btnCerrarPedido = document.getElementById("btn-cerrar-pedido");
@@ -371,7 +483,9 @@ const btnCerrarPedido = document.getElementById("btn-cerrar-pedido");
 onValue(dbRef(db, RUTA_PIEZAS), (snapshot) => {
   const piezas = snapshotToEntries(snapshot);
   document.getElementById("v-cuenta-piezas").textContent = String(piezas.length);
-  btnCerrarPedido.hidden = modoContinuar || piezas.length === 0;
+  btnCerrarPedido.hidden = !pedidoAbierto || piezas.length === 0;
+  piezasActuales = piezas;
+  pintarEnvio();
   renderPiezas(piezas);
 });
 
@@ -426,7 +540,17 @@ document.getElementById("btn-cancelar-precio").addEventListener("click", () => (
 document.getElementById("btn-guardar-precio").addEventListener("click", async () => {
   const nuevoPrecio = document.getElementById("ep-precio").value.trim() || "0";
   try {
-    await update(dbRef(db, `${RUTA_PIEZAS}/${nodoIdEditando}`), { precio: nuevoPrecio });
+    const cambios = { precio: nuevoPrecio };
+    // En una pieza individual el precio y el monto a cobrar son el mismo dato.
+    if (piezasActuales.some(([k, p]) => k === nodoIdEditando && p.destinatarioNombre)) {
+      const n = aNumero(nuevoPrecio);
+      if (n === null || redondear(n) <= 0) {
+        toast("Ingrese un monto mayor a 0.", "error");
+        return;
+      }
+      cambios.precio = cambios.montoACobrar = montoTexto(n);
+    }
+    await update(dbRef(db, `${RUTA_PIEZAS}/${nodoIdEditando}`), cambios);
     await recalcularMonto();
     toast("Precio actualizado.", "success");
     modalPrecio.hidden = true;
@@ -436,43 +560,81 @@ document.getElementById("btn-guardar-precio").addEventListener("click", async ()
 });
 
 /* ---------- Cerrar pedido ---------- */
-btnCerrarPedido.addEventListener("click", async () => {
-  if (!confirmar("¿Desea cerrar este pedido? Ya no podrá agregar más prendas después.")) return;
+btnCerrarPedido.addEventListener("click", cerrarPedido);
 
-  const fecha = fechaDDMMYYYY();
-  const fechaDeCreacion = new Intl.DateTimeFormat("es", {
-    day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true,
-  }).format(new Date());
-  const ultimoNodoSnap = await get(dbRef(db, `${RUTA_RESUMEN}/ultimoNodo`));
-
-  const registro = {
-    nombreCliente,
-    fechaDeCreacion,
-    fechaDeRecepcion: fecha,
-    codigoDeCliente: codigoCliente,
-    codigoDePedido: codigoPedido,
-    estatus: "cerrado",
-    codVendedora: codVendedora || "",
-    nombreVendedora: nombreVendedora || "",
-    seo: `${nombreCliente}${codigoPedido}`,
-    ultimoNodo: String(ultimoNodoSnap.val() || "0"),
-  };
-
+async function cerrarPedido() {
+  // Sin vendedora no se sabe en qué lista va: cerrar así lo mostraría del lado equivocado.
+  if (!nombreVendedora) {
+    toast("No se pudo identificar la vendedora. Abre el pedido desde la lista del cliente.", "error");
+    return;
+  }
   try {
+    const piezas = snapshotToArray(await get(dbRef(db, RUTA_PIEZAS)));
+    const envio = esIndividual
+      ? "\n\nPiezas individuales: cada una se envía con sus propios datos."
+      : medioDeEnvio
+        ? `\n\nEnvío: ${medioDeEnvio} (${descripcionDeCosto(medioDeEnvio, piezas.length)})`
+        : "";
+    if (!confirmar("¿Desea cerrar este pedido?" + envio)) return;
+
+    const fecha = (esIndividual && fechaMasProxima(piezas.map((p) => p.fechaDeRecepcion))) || fechaDDMMYYYY();
+    const fechaDeCreacion = new Intl.DateTimeFormat("es", {
+      day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true,
+    }).format(new Date());
+    const ultimoNodoSnap = await get(dbRef(db, `${RUTA_RESUMEN}/ultimoNodo`));
+    let colaborador = codigoColaborador;
+    if (!colaborador && !esCarols && codVendedora) {
+      colaborador = (await get(dbRef(db, `VENDEDORAS/${codVendedora}/codigoColaborador`))).val();
+    }
+
+    const registro = {
+      nombreCliente,
+      fechaDeCreacion,
+      fechaDeRecepcion: fecha,
+      codigoDeCliente: codigoCliente,
+      codigoDePedido: codigoPedido,
+      estatus: "cerrado",
+      codVendedora: codVendedora || "",
+      nombreVendedora,
+      seo: `${nombreCliente}${codigoPedido}`,
+      ultimoNodo: String(ultimoNodoSnap.val() || "0"),
+      ...(esIndividual ? { tipoPedido: "individual" } : {}),
+    };
+
     await update(dbRef(db, RUTA_RESUMEN), {
       estatus: "cerrado",
       fechaDeCreacion,
       fechaDeRecepcion: fecha,
     });
     await set(dbRef(db, `VENTAS GLOBALES/${destinoDePedido}/${codigoPedido}`), registro);
-    if (codigoColaborador) {
-      await set(dbRef(db, `PEDIDOS GLOBALES/${destinoDePedido}/${codigoColaborador}/${codigoPedido}`), registro);
+    if (colaborador) {
+      await set(dbRef(db, `PEDIDOS GLOBALES/${destinoDePedido}/${colaborador}/${codigoPedido}`), registro);
     }
-    localStorage.removeItem(LS_KEY);
+    if (estado.codigoPedido === codigoPedido) localStorage.removeItem(LS_KEY);
     toast("Pedido cerrado con éxito.", "success");
-    window.location.href =
-      "pedidos-cliente.html?" + qsBuild({ tel: codigoCliente, nombre: nombreCliente, direccion: direccionCliente, nombreVendedora, telVendedora });
+    window.location.href = modoContinuar
+      ? urlDetalle(fecha)
+      : "pedidos-cliente.html?" +
+        qsBuild({ tel: codigoCliente, nombre: nombreCliente, direccion: direccionCliente, nombreVendedora, telVendedora, codVendedora, codigoColaborador });
   } catch (e) {
     toast("Error al cerrar el pedido: " + e.message, "error");
   }
-});
+}
+
+function preguntarSiHayOtraPieza() {
+  abrirDialogo({
+    titulo: "Pieza agregada",
+    contenido: parrafo("¿Qué desea hacer?"),
+    botones: [
+      { texto: "Más tarde" },
+      ...(pedidoAbierto ? [{ texto: "Cerrar pedido", accion: () => { cerrarPedido(); } }] : []),
+      { texto: "Agregar otra pieza", clase: "btn-primary", accion: () => { asistentePieza(); } },
+    ],
+  });
+}
+
+/* ---------- Arranque ---------- */
+piezasActuales = snapshotToEntries(await get(dbRef(db, RUTA_PIEZAS)));
+pintarEnvio();
+if (!resumenInicial && !modoContinuar) menuNuevoPedido();
+else if (esIndividual) asistentePieza();

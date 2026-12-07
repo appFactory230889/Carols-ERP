@@ -1,6 +1,9 @@
 import { db } from "./firebase-config.js";
 import { ref as dbRef, onValue, get } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-database.js";
-import { escapeHtml, money, formatPrecio, qsGet, qsBuild, snapshotToEntries, snapshotToArray, toast } from "./utils.js";
+import { escapeHtml, money, formatPrecio, qsGet, qsBuild, snapshotToEntries, snapshotToArray, toast, confirmar, copiarTexto } from "./utils.js";
+import { costoEnvio, esMedioValido, descripcionDeCosto, aNumero, redondear } from "./envio.js";
+import * as cpc from "./cuentas-por-cobrar.js";
+import { mostrarDatosDePieza, abrirGuiasDelPedido, registrarConAviso, marcarSiExiste, marcarRegistrada } from "./guias.js";
 
 const codigoCliente = qsGet("codigoCliente");
 const codigoPedido = qsGet("codigoPedido");
@@ -10,6 +13,8 @@ let nombreCliente = qsGet("nombreDeCliente");
 let fechaDeEntrega = qsGet("fechaDeEntrega");
 
 const esCarols = nombreVendedora === "Carol´s" || nombreVendedora === "Carol's";
+// Datos de envío y guías: solo desde el panel interno, nunca en el enlace que ve la clienta.
+const esPanel = qsGet("panel") === "1";
 
 document.getElementById("nombre-cliente").textContent = nombreCliente || "Cliente";
 document.getElementById("fecha-entrega").textContent = "Fecha de entrega: " + fechaDeEntrega;
@@ -17,7 +22,7 @@ document.getElementById("fecha-entrega").textContent = "Fecha de entrega: " + fe
 // El botón "Copiar enlace" y el de "Agregar prenda" solo se muestran cuando se llega
 // desde el panel interno (Ventas/Clientes agregan &panel=1 al link). Así, el link que
 // le compartes al cliente no trae esa marca y estos botones no aparecen en su versión.
-if (qsGet("panel") === "1") {
+if (esPanel) {
   document.getElementById("btn-copiar-enlace").hidden = false;
   document.getElementById("btn-exportar").hidden = false;
 
@@ -41,35 +46,9 @@ function urlParaCompartir() {
   return url.toString();
 }
 
-function copiarConFallback(texto) {
-  const textarea = document.createElement("textarea");
-  textarea.value = texto;
-  textarea.style.position = "fixed";
-  textarea.style.opacity = "0";
-  document.body.appendChild(textarea);
-  textarea.focus();
-  textarea.select();
-  let ok = false;
-  try {
-    ok = document.execCommand("copy");
-  } catch (e) {
-    ok = false;
-  }
-  document.body.removeChild(textarea);
-  return ok;
-}
-
 document.getElementById("btn-copiar-enlace").addEventListener("click", async () => {
   const url = urlParaCompartir();
-  try {
-    await navigator.clipboard.writeText(url);
-    toast("Enlace copiado. Pégalo en WhatsApp para enviárselo al cliente.", "success");
-    return;
-  } catch (e) {
-    // Algunos navegadores (Safari en iOS, WebViews embebidos) bloquean la API moderna:
-    // se intenta con el método clásico antes de rendirse.
-  }
-  if (copiarConFallback(url)) {
+  if (await copiarTexto(url)) {
     toast("Enlace copiado. Pégalo en WhatsApp para enviárselo al cliente.", "success");
   } else {
     window.prompt("Copia este enlace manualmente:", url);
@@ -78,6 +57,8 @@ document.getElementById("btn-copiar-enlace").addEventListener("click", async () 
 
 /* ---------- Exportar a Excel (mismas columnas que DetalleDePedidoCliente.java) ---------- */
 let piezas = []; // [[nodoID, datos]]
+let piezasCargadas = false;
+let resumen = null; // PEDIDOS/{cliente}/mis pedidos/{pedido}
 
 document.getElementById("btn-exportar").addEventListener("click", async () => {
   if (!piezas.length) {
@@ -112,6 +93,8 @@ onValue(dbRef(db, `PEDIDOS/${codigoCliente}/${codigoPedido}`), (snapshot) => {
   const cont = document.getElementById("lista-piezas");
   const entradas = snapshotToEntries(snapshot);
   piezas = entradas;
+  piezasCargadas = true;
+  pintarMontos();
   if (!entradas.length) {
     cont.innerHTML = '<div class="empty-state">Sin piezas registradas.</div>';
     return;
@@ -127,6 +110,7 @@ onValue(dbRef(db, `PEDIDOS/${codigoCliente}/${codigoPedido}`), (snapshot) => {
             <p>${escapeHtml(p.tipoDeTela)}</p>
             <p>${escapeHtml(p.especificaciones)}</p>
             <p>${escapeHtml(p.codigoDePedido)}-${escapeHtml(nodoID)}</p>
+            ${esPanel && p.destinatarioNombre ? `<button class="btn btn-outline btn-sm" data-ver-datos="${escapeHtml(nodoID)}">Ver datos</button>` : ""}
           </div>
           <div style="text-align:right;">
             <div class="value">${formatPrecio(p.precio)}</div>
@@ -135,20 +119,53 @@ onValue(dbRef(db, `PEDIDOS/${codigoCliente}/${codigoPedido}`), (snapshot) => {
       </div>`
     )
     .join("");
+  cont.querySelectorAll("[data-ver-datos]").forEach((btn) => {
+    btn.addEventListener("click", () => mostrarDatosDePieza(piezasIndividuales().find((p) => p.nodoID === btn.dataset.verDatos)));
+  });
 });
 
-/* ---------- Monto / anticipos / saldo ---------- */
+// Piezas con destinataria propia, con sus claves completas.
+function piezasIndividuales() {
+  return piezas
+    .filter(([, p]) => p.destinatarioNombre)
+    .map(([nodoID, p]) => ({ codigoDeCliente: codigoCliente, codigoDePedido: codigoPedido, ...p, nodoID }));
+}
+
+/* ---------- Monto / envío / anticipos / saldo ---------- */
+const esIndividual = () => resumen?.tipoPedido === "individual";
+
+// Individual: suma del envío de cada pieza. Normal: según el medio (sin medio = $4.50).
+function envioActual() {
+  if (esIndividual()) return piezas.reduce((acc, [, p]) => acc + (aNumero(p.costoEnvio) || 0), 0);
+  return costoEnvio(resumen?.medioDeEnvio, piezas.length);
+}
+
+function saldoPorCobrar() {
+  return redondear((aNumero(resumen?.monto) || 0) + envioActual() - (aNumero(resumen?.anticipos) || 0));
+}
+
+function pintarMontos() {
+  // Hasta tener resumen y piezas no se sabe el envío.
+  if (!resumen || !piezasCargadas) return;
+  const monto = aNumero(resumen.monto) || 0;
+  const envio = envioActual();
+  document.getElementById("v-monto").textContent = money(monto);
+  document.getElementById("v-anticipos").textContent = money(aNumero(resumen.anticipos) || 0);
+  document.getElementById("l-envio").textContent = `Más envío (${money(envio)})`;
+  document.getElementById("v-monto-envio").textContent = money(monto + envio);
+  document.getElementById("v-saldo").textContent = money(saldoPorCobrar());
+
+  const info = document.getElementById("info-envio");
+  info.hidden = !esIndividual() && !esMedioValido(resumen.medioDeEnvio);
+  info.textContent = esIndividual()
+    ? "Piezas individuales: cada una se envía por separado."
+    : `Envío: ${resumen.medioDeEnvio} (${descripcionDeCosto(resumen.medioDeEnvio, piezas.length)})`;
+}
+
 onValue(dbRef(db, `PEDIDOS/${codigoCliente}/mis pedidos/${codigoPedido}`), (snapshot) => {
   if (!snapshot.exists()) return;
-  const monto1 = Number(snapshot.child("monto").val() || 0);
-  document.getElementById("v-monto").textContent = money(monto1);
-
-  const anticipos = Number(snapshot.child("anticipos").val() || 0);
-  document.getElementById("v-anticipos").textContent = money(anticipos);
-
-  const montoMasEnvio = monto1 + 4.5;
-  document.getElementById("v-monto-envio").textContent = money(montoMasEnvio);
-  document.getElementById("v-saldo").textContent = money(montoMasEnvio - anticipos);
+  resumen = snapshot.val();
+  pintarMontos();
 });
 
 /* ---------- Datos del cliente (dirección) ---------- */
@@ -164,8 +181,64 @@ get(dbRef(db, rutaCliente)).then((snap) => {
 
 document.getElementById("btn-datos-cliente").addEventListener("click", () => {
   const texto = `${nombreCliente}\n\nDirección:\n${datosCliente.direccion || "N/D"}\n\n${datosCliente.municipio || ""}, ${datosCliente.departamento || ""}\n\nTeléfono: ${codigoCliente}`;
-  document.getElementById("datos-cliente-texto").textContent = texto;
+  document.getElementById("datos-cliente-texto").textContent =
+    texto + (esPanel && esIndividual() ? '\n\nPedido de piezas individuales: cada pieza es un paquete. Con "Guías creadas" se registran varias a la vez.' : "");
+  prepararBotonGuia();
   document.getElementById("modal-datos-cliente").hidden = false;
+});
+
+/* ---------- Guía creada ---------- */
+const btnGuia = document.getElementById("btn-guia");
+
+function prepararBotonGuia() {
+  btnGuia.hidden = !esPanel;
+  if (!esPanel) return;
+  if (esIndividual()) {
+    btnGuia.textContent = "Guías creadas";
+    btnGuia.dataset.registrada = "";
+    btnGuia.dataset.id = "";
+  } else {
+    marcarSiExiste(cpc.idPedido(codigoCliente, codigoPedido), btnGuia);
+  }
+}
+
+btnGuia.addEventListener("click", async () => {
+  if (!resumen || !piezasCargadas) {
+    toast("El pedido todavía está cargando. Intente de nuevo.", "error");
+    return;
+  }
+  if (esIndividual()) {
+    document.getElementById("modal-datos-cliente").hidden = true;
+    abrirGuiasDelPedido(piezasIndividuales());
+    return;
+  }
+  if (btnGuia.dataset.registrada) {
+    toast("Esta guía ya está registrada en Cuentas por cobrar");
+    return;
+  }
+  const saldo = saldoPorCobrar();
+  if (saldo <= 0) {
+    toast("Este pedido no tiene saldo pendiente: no hay nada que registrar en Cuentas por cobrar.", "error");
+    return;
+  }
+  const cliente = nombreCliente || resumen.nombreCliente || "";
+  if (!confirmar(`¿La guía ya está creada?\n\n${cliente}\n\nMonto por cobrar: ${money(saldo)}\n(monto + envío - anticipos)\n\nSe guardará en Cuentas por cobrar.`)) return;
+
+  const texto = (v) => String(v ?? "").trim().replace(",", ".") || "0";
+  const datos = {
+    ...cpc.base("pedido", saldo.toFixed(2)),
+    codigoDeCliente: codigoCliente,
+    nombreCliente: cliente,
+    codigoDePedido: codigoPedido,
+    montoMercancia: texto(resumen.monto),
+    costoEnvio: envioActual().toFixed(2),
+    anticipos: texto(resumen.anticipos),
+    ...(resumen.medioDeEnvio ? { medioDeEnvio: resumen.medioDeEnvio } : {}),
+    ...(nombreVendedora ? { nombreVendedora } : {}),
+  };
+  btnGuia.disabled = true;
+  if (await registrarConAviso(cpc.idPedido(codigoCliente, codigoPedido), datos)) marcarRegistrada(btnGuia);
+  btnGuia.disabled = false;
 });
 document.getElementById("btn-cerrar-datos").addEventListener("click", () => {
   document.getElementById("modal-datos-cliente").hidden = true;

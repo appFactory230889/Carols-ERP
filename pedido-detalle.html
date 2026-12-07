@@ -17,6 +17,7 @@
       <div>
         <h2 id="nombre-cliente">Cargando…</h2>
         <p class="muted" id="fecha-entrega"></p>
+        <p class="muted" id="info-envio" hidden></p>
       </div>
       <div class="card-actions" style="margin-top:0;">
         <button class="btn btn-outline btn-sm" id="btn-copiar-enlace" hidden>🔗 Copiar enlace para el cliente</button>
@@ -27,7 +28,7 @@
 
     <div class="stat-grid">
       <div class="stat-box"><div class="label">Monto</div><div class="value" id="v-monto">$0.00</div></div>
-      <div class="stat-box"><div class="label">Más envío ($4.50)</div><div class="value" id="v-monto-envio">$0.00</div></div>
+      <div class="stat-box"><div class="label" id="l-envio">Más envío</div><div class="value" id="v-monto-envio">$0.00</div></div>
       <div class="stat-box"><div class="label">Total anticipos</div><div class="value" id="v-anticipos">$0.00</div></div>
       <div class="stat-box"><div class="label">Saldo pendiente</div><div class="value" id="v-saldo">$0.00</div></div>
     </div>
@@ -48,8 +49,9 @@
 <div class="modal-overlay" id="modal-datos-cliente" hidden>
   <div class="modal">
     <h2>Datos de la clienta</h2>
-    <p id="datos-cliente-texto"></p>
+    <p id="datos-cliente-texto" style="white-space:pre-line;"></p>
     <div class="modal-actions">
+      <button class="btn btn-outline" id="btn-guia" hidden>Guía creada</button>
       <button class="btn btn-primary" id="btn-cerrar-datos">Cerrar</button>
     </div>
   </div>

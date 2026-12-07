@@ -113,3 +113,28 @@ export function snapshotToArray(snapshot) {
 export function snapshotToEntries(snapshot) {
   return entriesFromValue(snapshot.val());
 }
+
+// Copia al portapapeles; true si se pudo. Safari en iOS y algunos WebViews bloquean la API moderna.
+export async function copiarTexto(texto) {
+  try {
+    await navigator.clipboard.writeText(texto);
+    return true;
+  } catch (e) {
+    // se intenta con el método clásico antes de rendirse
+  }
+  const textarea = document.createElement("textarea");
+  textarea.value = texto;
+  textarea.style.position = "fixed";
+  textarea.style.opacity = "0";
+  document.body.appendChild(textarea);
+  textarea.focus();
+  textarea.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch (e) {
+    ok = false;
+  }
+  document.body.removeChild(textarea);
+  return ok;
+}

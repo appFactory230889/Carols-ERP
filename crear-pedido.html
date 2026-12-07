@@ -16,6 +16,7 @@
   <div class="info-card">
     <h2 id="nombre-cliente" style="margin:0 0 4px;">Cargando…</h2>
     <p class="muted" id="codigo-pedido-info"></p>
+    <p class="muted" id="info-envio" hidden></p>
     <div class="stat-grid" style="margin-top:10px;">
       <div class="stat-box"><div class="label">Piezas agregadas</div><div class="value" id="v-cuenta-piezas">0</div></div>
       <div class="stat-box"><div class="label">Monto acumulado</div><div class="value" id="v-monto">$0.00</div></div>
@@ -32,7 +33,9 @@
 
   <div class="tab-panel active" id="panel-agregar">
     <div class="info-card">
-      <div class="field">
+      <button type="button" class="btn btn-outline" id="resumen-pieza" hidden style="width:100%; text-align:left; white-space:pre-line; margin-bottom:14px;"></button>
+
+      <div class="field" id="campo-fecha">
         <label>Fecha de recepción del pedido</label>
         <input type="date" id="f-fecha" />
         <div class="error-text">Seleccione la fecha de recepción.</div>
@@ -105,7 +108,7 @@
         <div class="error-text">Ingrese el color de la prenda.</div>
       </div>
 
-      <div class="field">
+      <div class="field" id="campo-precio">
         <label>Precio</label>
         <input type="number" step="0.01" id="f-precio" placeholder="0.00" />
       </div>
