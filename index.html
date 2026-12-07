@@ -11,45 +11,58 @@
   <div class="brand">Distribuidora y Confecciones Carol´s</div>
   <img class="topbar-logo" src="https://firebasestorage.googleapis.com/v0/b/distribuidora-carols.firebasestorage.app/o/logo%2Fblack.JPG?alt=media&token=a3f3dc44-4ea4-4c9d-bb01-bcd5e7c2a281" alt="Carol's" />
 </header>
-<main style="padding-bottom: 16px;">
+<main class="inicio">
   <div class="hero-logo">
     <img src="https://firebasestorage.googleapis.com/v0/b/distribuidora-carols.firebasestorage.app/o/logo%2FlogoOriginal.JPG?alt=media&token=316a7063-f6e9-4501-95b3-f10c198101a5" alt="Distribuidora Carol's" />
   </div>
 
-  <div class="home-columns">
-    <div class="home-col">
-      <a class="home-card" href="ventas.html">
-        <span class="icon">🧾</span>
-        Ventas
-      </a>
-      <a class="home-card" href="clientes.html">
-        <span class="icon">👥</span>
-        Clientes
-      </a>
-      <a class="home-card" href="proximamente.html?modulo=Compras">
-        <span class="icon">🛒</span>
-        Compras
-      </a>
-    </div>
-    <div class="home-col">
-      <a class="home-card" href="inventario.html">
-        <span class="icon">📦</span>
-        Inventario
-      </a>
-      <a class="home-card" href="finanzas.html">
-        <span class="icon">💰</span>
-        Finanzas
-      </a>
-      <a class="home-card" href="produccion.html">
-        <span class="icon">✂️</span>
-        Producción
-      </a>
-      <a class="home-card" href="proximamente.html?modulo=Ajustes">
-        <span class="icon">⚙️</span>
-        Ajustes
-      </a>
-    </div>
+  <div class="inicio-resumen">
+    <section class="info-card panel inicio-card" aria-labelledby="t-ventas">
+      <div class="panel-titulo">
+        <h2 id="t-ventas"><a href="ventas.html">🧾 Ventas</a></h2>
+        <span class="muted" id="fecha-hoy"></span>
+      </div>
+      <div class="panel-bloque">
+        <div class="panel-linea"><h3>Pedidos Carol´s para hoy</h3><strong class="panel-cifra" id="n-carols">–</strong></div>
+        <ul class="panel-lista" id="lista-hoy-carols"><li class="muted">Cargando…</li></ul>
+      </div>
+      <div class="panel-bloque">
+        <div class="panel-linea"><h3>Pedidos Vendedoras para hoy</h3><strong class="panel-cifra" id="n-vendedoras">–</strong></div>
+        <ul class="panel-lista" id="lista-hoy-vendedoras"><li class="muted">Cargando…</li></ul>
+      </div>
+    </section>
+
+    <section class="info-card panel inicio-card" aria-labelledby="t-finanzas">
+      <div class="panel-titulo">
+        <h2 id="t-finanzas"><a href="finanzas.html">💰 Finanzas</a></h2>
+        <span class="muted" id="mes-actual"></span>
+      </div>
+      <div class="panel-bloque">
+        <div class="panel-linea"><h3>Balance del mes</h3><strong class="panel-cifra panel-cifra-grande" id="v-balance">–</strong></div>
+        <div class="panel-linea panel-detalle"><span>Entradas</span><span id="v-entradas">–</span></div>
+        <div class="panel-linea panel-detalle"><span>Salidas</span><span id="v-salidas">–</span></div>
+        <p class="panel-nota" id="nota-balance" hidden></p>
+      </div>
+      <div class="panel-bloque">
+        <div class="panel-linea"><h3>Cuentas por cobrar</h3><strong class="panel-cifra" id="v-cobrar">–</strong></div>
+        <p class="panel-nota" id="nota-cobrar">Cargando…</p>
+      </div>
+      <div class="panel-bloque">
+        <div class="panel-linea"><h3>Cuentas por pagar</h3><strong class="panel-cifra" id="v-pagar">–</strong></div>
+        <ul class="panel-lista" id="lista-pagar"><li class="muted">Cargando…</li></ul>
+        <a class="panel-enlace" href="creditos.html">Ver créditos</a>
+      </div>
+    </section>
   </div>
+
+  <nav class="inicio-modulos" aria-label="Otros módulos">
+    <a class="home-card" href="clientes.html"><span class="icon">👥</span>Clientes</a>
+    <a class="home-card" href="proximamente.html?modulo=Compras"><span class="icon">🛒</span>Compras</a>
+    <a class="home-card" href="inventario.html"><span class="icon">📦</span>Inventario</a>
+    <a class="home-card" href="produccion.html"><span class="icon">✂️</span>Producción</a>
+    <a class="home-card" href="proximamente.html?modulo=Ajustes"><span class="icon">⚙️</span>Ajustes</a>
+  </nav>
 </main>
+<script type="module" src="js/inicio.js"></script>
 </body>
 </html>
