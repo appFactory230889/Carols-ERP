@@ -19,6 +19,7 @@ document.getElementById("fecha-entrega").textContent = "Fecha de entrega: " + fe
 // le compartes al cliente no trae esa marca y estos botones no aparecen en su versión.
 if (qsGet("panel") === "1") {
   document.getElementById("btn-copiar-enlace").hidden = false;
+  document.getElementById("btn-exportar").hidden = false;
 
   const btnAgregarPrenda = document.getElementById("btn-agregar-prenda");
   btnAgregarPrenda.hidden = false;
@@ -75,10 +76,42 @@ document.getElementById("btn-copiar-enlace").addEventListener("click", async () 
   }
 });
 
+/* ---------- Exportar a Excel (mismas columnas que DetalleDePedidoCliente.java) ---------- */
+let piezas = []; // [[nodoID, datos]]
+
+document.getElementById("btn-exportar").addEventListener("click", async () => {
+  if (!piezas.length) {
+    toast("No hay piezas para exportar.", "error");
+    return;
+  }
+  try {
+    const XLSX = await import("https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs");
+    const filas = [["Talla", "Color", "Tela", "Cliente", "Vendedora", "Pedido", "ID prenda"]];
+    piezas.forEach(([nodoID, p]) => {
+      filas.push(
+        [p.talla, p.color, p.tipoDeTela, nombreCliente, nombreVendedora, codigoPedido, `${p.codigoDePedido || codigoPedido}-${p.nodoID || nodoID}`].map(
+          (v) => String(v ?? "")
+        )
+      );
+    });
+
+    const hoja = XLSX.utils.aoa_to_sheet(filas);
+    hoja["!cols"] = filas[0].map((_, i) => ({ wch: Math.max(...filas.map((f) => f[i].length)) + 2 }));
+    const libro = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(libro, hoja, "Pedidos");
+    const nombreArchivo = `Pedido-${codigoPedido}-${nombreCliente}`.replace(/[\\/:*?"<>|]/g, "").trim();
+    XLSX.writeFile(libro, nombreArchivo + ".xlsx");
+    toast("Excel descargado.", "success");
+  } catch (e) {
+    toast("Error al exportar: " + e.message, "error");
+  }
+});
+
 /* ---------- Piezas del pedido ---------- */
 onValue(dbRef(db, `PEDIDOS/${codigoCliente}/${codigoPedido}`), (snapshot) => {
   const cont = document.getElementById("lista-piezas");
   const entradas = snapshotToEntries(snapshot);
+  piezas = entradas;
   if (!entradas.length) {
     cont.innerHTML = '<div class="empty-state">Sin piezas registradas.</div>';
     return;
