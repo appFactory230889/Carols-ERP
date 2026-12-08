@@ -1,0 +1,18 @@
+/* Logos de los medios de envío */
+.icono-envio {
+  flex: none;
+  box-sizing: border-box;
+  padding: 2px;
+  background: #fff;
+  border: 1px solid #E5E7EB;
+  border-radius: 8px;
+  object-fit: contain;
+}
+.con-icono-envio:not([hidden]) { display: flex; align-items: center; gap: 10px; }
+#info-envio.con-icono-envio:not([hidden]) { display: inline-flex; padding: 4px 14px 4px 4px; border-radius: 12px; }
+
+/* Menú para elegir el medio */
+.opcion-envio { display: flex; align-items: center; justify-content: flex-start; gap: 12px; text-align: left; }
+
+/* "Ver datos" de una pieza */
+.icono-envio.flotante { float: right; margin: 0 0 8px 12px; }

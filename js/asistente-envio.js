@@ -1,6 +1,7 @@
 // Menús de envío al crear pedidos (mismos pasos que crearPedidoFragment.java).
 import { abrirDialogo, parrafo, bloque } from "./dialogos.js";
 import { MEDIOS, OPCIONES, descripcionDeCosto, aNumero, redondear, montoTexto, fechaTexto, parsearFecha } from "./envio.js";
+import { iconoDeEnvio } from "./envio-iconos.js";
 
 function listaDeMedios(marcado, alElegir) {
   const div = document.createElement("div");
@@ -8,9 +9,10 @@ function listaDeMedios(marcado, alElegir) {
   MEDIOS.forEach((medio) => {
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "btn " + (medio === marcado ? "btn-primary" : "btn-outline");
-    b.style.textAlign = "left";
-    b.textContent = OPCIONES[medio];
+    b.className = "btn opcion-envio " + (medio === marcado ? "btn-primary" : "btn-outline");
+    const texto = document.createElement("span");
+    texto.textContent = OPCIONES[medio];
+    b.append(iconoDeEnvio(medio, 56), texto);
     b.addEventListener("click", () => alElegir(medio));
     div.appendChild(b);
   });

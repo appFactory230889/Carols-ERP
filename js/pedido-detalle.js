@@ -2,6 +2,7 @@ import { db } from "./firebase-config.js";
 import { ref as dbRef, onValue, get } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-database.js";
 import { escapeHtml, money, formatPrecio, qsGet, qsBuild, snapshotToEntries, snapshotToArray, toast, confirmar, copiarTexto } from "./utils.js";
 import { costoEnvio, esMedioValido, descripcionDeCosto, aNumero, redondear } from "./envio.js";
+import { pintarConIcono } from "./envio-iconos.js";
 import * as cpc from "./cuentas-por-cobrar.js";
 import { mostrarDatosDePieza, abrirGuiasDelPedido, registrarConAviso, marcarSiExiste, marcarRegistrada } from "./guias.js";
 
@@ -181,9 +182,14 @@ function pintarMontos() {
 
   const info = document.getElementById("info-envio");
   info.hidden = !esIndividual() && !esMedioValido(resumen.medioDeEnvio);
-  info.textContent = esIndividual()
-    ? "Piezas individuales: cada una se envía por separado."
-    : `Envío: ${resumen.medioDeEnvio} (${descripcionDeCosto(resumen.medioDeEnvio, piezas.length)})`;
+  pintarConIcono(
+    info,
+    esIndividual() ? "" : resumen.medioDeEnvio,
+    esIndividual()
+      ? "Piezas individuales: cada una se envía por separado."
+      : `Envío: ${resumen.medioDeEnvio} (${descripcionDeCosto(resumen.medioDeEnvio, piezas.length)})`,
+    44
+  );
 }
 
 // Naranja mientras se debe; verde con check cuando ya está pagado.

@@ -1,6 +1,7 @@
 // "Ver datos" de una pieza individual y registro de guías en Cuentas por cobrar.
 import * as cpc from "./cuentas-por-cobrar.js";
 import { abrirDialogo, parrafo, bloque } from "./dialogos.js";
+import { iconoDeEnvio } from "./envio-iconos.js";
 import { copiarTexto, toast, confirmar } from "./utils.js";
 
 const YA_REGISTRADA = "Esta guía ya está registrada en Cuentas por cobrar";
@@ -45,9 +46,12 @@ export function mostrarDatosDePieza(pieza) {
   const lineaTotal = `Total a cobrar (con envío): $${total}`;
   const despues = `Recibe el: ${pieza.fechaDeRecepcion}`;
 
+  const logo = iconoDeEnvio(pieza.medioDeEnvio, 64);
+  logo?.classList.add("flotante");
+
   const dialogo = abrirDialogo({
     titulo: `Datos de envío · pieza ${pieza.nodoID}`,
-    contenido: bloque(parrafo(antes), parrafo(lineaTotal, { negrita: true }), parrafo(despues)),
+    contenido: bloque(logo, parrafo(antes), parrafo(lineaTotal, { negrita: true }), parrafo(despues)),
     botones: [
       {
         texto: "Guía creada",

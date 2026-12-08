@@ -5,6 +5,7 @@ import { escapeHtml, money, formatPrecio, qsGet, qsBuild, snapshotToEntries, sna
 import { abrirDialogo, parrafo } from "./dialogos.js";
 import { elegirMedioDeEnvio, pedirDatosDePieza } from "./asistente-envio.js";
 import { esMedioValido, costoEnvio, descripcionDeCosto, aNumero, redondear, montoTexto, fechaMasProxima } from "./envio.js";
+import { pintarConIcono } from "./envio-iconos.js";
 
 // Tipos de tela para los que existe un selector visual de colores (COLORES/{tipoDeTela}).
 // Para cualquier otro tipo de tela se usa un campo de texto libre para el color.
@@ -279,17 +280,23 @@ function siguienteNumero() {
 
 function pintarEnvio() {
   infoEnvio.hidden = !esIndividual && !medioDeEnvio;
-  infoEnvio.textContent = esIndividual ? "Piezas individuales: cada una se envía con sus propios datos." : `Envío: ${medioDeEnvio}`;
+  pintarConIcono(
+    infoEnvio,
+    esIndividual ? "" : medioDeEnvio,
+    esIndividual ? "Piezas individuales: cada una se envía con sus propios datos." : `Envío: ${medioDeEnvio}`,
+    44
+  );
   document.getElementById("campo-fecha").hidden = esIndividual;
   document.getElementById("campo-precio").hidden = esIndividual;
   resumenPieza.hidden = !esIndividual;
   if (!esIndividual) return;
   const n = siguienteNumero();
-  resumenPieza.textContent = datosEnvio
+  const texto = datosEnvio
     ? `Pieza ${n}\nEnvío: ${datosEnvio.medio} (${descripcionDeCosto(datosEnvio.medio, 1)})` +
       `\nClienta: ${datosEnvio.nombre} · ${datosEnvio.telefono}\nDirección: ${datosEnvio.direccion}` +
       `\nMonto a cobrar: $${datosEnvio.monto} (sin envío)\nRecibe el: ${datosEnvio.fecha}\n(toque para cambiar estos datos)`
     : `Pieza ${n}\nToque aquí para ingresar el envío, los datos de la clienta, el monto y la fecha.`;
+  pintarConIcono(resumenPieza, datosEnvio?.medio, texto, 60);
 }
 
 async function asistentePieza() {
