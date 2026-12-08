@@ -68,9 +68,13 @@ body.crear main { max-width: 1040px; }
 .seccion :is(input, select, textarea, button):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .fila-doble { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 
+/* El color elegido debe notarse de un vistazo. */
+#lista-colores .btn { border: 2px solid var(--border); }
+#lista-colores .btn.btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+
 /* Foto propia / catálogo */
 .metodos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
-.metodos .btn { justify-content: center; padding: 11px 8px; }
+.metodos .btn { justify-content: center; padding: 11px 8px; text-align: center; }
 .metodos .btn-primary { border: 1px solid var(--primary); }
 
 #f-foto {
