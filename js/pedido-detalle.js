@@ -46,9 +46,25 @@ function urlParaCompartir() {
   return url.toString();
 }
 
-document.getElementById("btn-copiar-enlace").addEventListener("click", async () => {
+// Muestra el resultado en el propio botón durante un momento.
+function mostrarListo(boton, texto) {
+  const etiqueta = boton.querySelector(".accion-texto");
+  if (!etiqueta) return;
+  boton.dataset.original ||= etiqueta.textContent;
+  etiqueta.textContent = texto;
+  boton.classList.add("lista");
+  clearTimeout(boton.temporizador);
+  boton.temporizador = setTimeout(() => {
+    etiqueta.textContent = boton.dataset.original;
+    boton.classList.remove("lista");
+  }, 2200);
+}
+
+document.getElementById("btn-copiar-enlace").addEventListener("click", async (evento) => {
+  const boton = evento.currentTarget;
   const url = urlParaCompartir();
   if (await copiarTexto(url)) {
+    mostrarListo(boton, "¡Enlace copiado!");
     toast("Enlace copiado. Pégalo en WhatsApp para enviárselo al cliente.", "success");
   } else {
     window.prompt("Copia este enlace manualmente:", url);
@@ -60,11 +76,14 @@ let piezas = []; // [[nodoID, datos]]
 let piezasCargadas = false;
 let resumen = null; // PEDIDOS/{cliente}/mis pedidos/{pedido}
 
-document.getElementById("btn-exportar").addEventListener("click", async () => {
+document.getElementById("btn-exportar").addEventListener("click", async (evento) => {
+  const boton = evento.currentTarget;
   if (!piezas.length) {
     toast("No hay piezas para exportar.", "error");
     return;
   }
+  boton.disabled = true;
+  boton.classList.add("cargando");
   try {
     const XLSX = await import("https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs");
     const filas = [["Talla", "Color", "Tela", "Cliente", "Vendedora", "Pedido", "ID prenda"]];
@@ -82,9 +101,13 @@ document.getElementById("btn-exportar").addEventListener("click", async () => {
     XLSX.utils.book_append_sheet(libro, hoja, "Pedidos");
     const nombreArchivo = `Pedido-${codigoPedido}-${nombreCliente}`.replace(/[\\/:*?"<>|]/g, "").trim();
     XLSX.writeFile(libro, nombreArchivo + ".xlsx");
+    mostrarListo(boton, "¡Excel descargado!");
     toast("Excel descargado.", "success");
   } catch (e) {
     toast("Error al exportar: " + e.message, "error");
+  } finally {
+    boton.disabled = false;
+    boton.classList.remove("cargando");
   }
 });
 
@@ -110,7 +133,7 @@ onValue(dbRef(db, `PEDIDOS/${codigoCliente}/${codigoPedido}`), (snapshot) => {
             <p>${escapeHtml(p.tipoDeTela)}</p>
             <p>${escapeHtml(p.especificaciones)}</p>
             <p>${escapeHtml(p.codigoDePedido)}-${escapeHtml(nodoID)}</p>
-            ${esPanel && p.destinatarioNombre ? `<button class="btn btn-outline btn-sm" data-ver-datos="${escapeHtml(nodoID)}">Ver datos</button>` : ""}
+            ${esPanel && p.destinatarioNombre ? `<button class="btn btn-outline btn-sm" data-ver-datos="${escapeHtml(nodoID)}"><svg class="ico" aria-hidden="true"><use href="#i-persona"/></svg>Ver datos</button>` : ""}
           </div>
           <div style="text-align:right;">
             <div class="value">${formatPrecio(p.precio)}</div>
@@ -154,12 +177,24 @@ function pintarMontos() {
   document.getElementById("l-envio").textContent = `Más envío (${money(envio)})`;
   document.getElementById("v-monto-envio").textContent = money(monto + envio);
   document.getElementById("v-saldo").textContent = money(saldoPorCobrar());
+  pintarEstadoDelSaldo(monto, saldoPorCobrar());
 
   const info = document.getElementById("info-envio");
   info.hidden = !esIndividual() && !esMedioValido(resumen.medioDeEnvio);
   info.textContent = esIndividual()
     ? "Piezas individuales: cada una se envía por separado."
     : `Envío: ${resumen.medioDeEnvio} (${descripcionDeCosto(resumen.medioDeEnvio, piezas.length)})`;
+}
+
+// Naranja mientras se debe; verde con check cuando ya está pagado.
+function pintarEstadoDelSaldo(monto, saldo) {
+  const caja = document.getElementById("caja-saldo");
+  if (!caja) return;
+  const pagado = monto > 0 && saldo <= 0;
+  caja.classList.toggle("pagado", pagado);
+  caja.classList.toggle("pendiente", saldo > 0);
+  document.getElementById("l-saldo").textContent = !pagado ? "Saldo pendiente" : saldo < 0 ? "Saldo a favor" : "Pagado";
+  document.getElementById("i-saldo").setAttribute("href", pagado ? "#i-check" : "#i-reloj");
 }
 
 onValue(dbRef(db, `PEDIDOS/${codigoCliente}/mis pedidos/${codigoPedido}`), (snapshot) => {
